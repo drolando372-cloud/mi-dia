@@ -1,19 +1,12 @@
 package com.midia.app;
 
 import android.app.Activity;
-import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
-import android.media.AudioAttributes;
-import android.media.MediaPlayer;
-import android.media.RingtoneManager;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.VibrationEffect;
-import android.os.Vibrator;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -24,24 +17,29 @@ import android.widget.TextView;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 
-/** Pantalla completa que suena y vibra hasta que el usuario elija una opción (o pasen 3 minutos). */
+/** Pantalla de la alarma. El sonido lo maneja AlarmService; aquí solo se elige qué hacer. */
 public class AlarmActivity extends Activity {
-    private static final long MAX_MS = 3 * 60 * 1000L;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable timeout = new Runnable() {
+    private final Runnable poll = new Runnable() {
         @Override
         public void run() {
-            finish();
+            if (!AlarmService.active) {
+                finish();
+                return;
+            }
+            handler.postDelayed(this, 500);
         }
     };
-    private MediaPlayer player;
-    private Vibrator vibrator;
     private String title = "Recordatorio";
     private String text = "";
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (!AlarmService.active) {
+            finish();
+            return;
+        }
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
@@ -53,9 +51,7 @@ public class AlarmActivity extends Activity {
             if (in.getStringExtra(Reminders.EXTRA_TEXT) != null) text = in.getStringExtra(Reminders.EXTRA_TEXT);
         }
         setContentView(buildUi());
-        startSound();
-        startVibration();
-        handler.postDelayed(timeout, MAX_MS);
+        handler.postDelayed(poll, 500);
     }
 
     private View buildUi() {
@@ -67,9 +63,12 @@ public class AlarmActivity extends Activity {
         root.addView(label(new SimpleDateFormat("HH:mm").format(new Date()), 72f, "#ffffff"));
         root.addView(label(title, 30f, "#ffffff"));
         root.addView(label(text, 18f, "#979ba5"));
-        root.addView(button("Listo", "#4f6bd8", () -> dismiss()));
-        root.addView(button("Posponer 10 min", "#2b2e36", () -> snooze()));
-        root.addView(button("Abrir la app", "#2b2e36", () -> openApp()));
+        root.addView(button("Listo", "#4f6bd8", () -> send(AlarmService.ACTION_STOP)));
+        root.addView(button("Posponer 10 min", "#2b2e36", () -> send(AlarmService.ACTION_SNOOZE)));
+        root.addView(button("Abrir la app", "#2b2e36", () -> {
+            startActivity(new Intent(this, MainActivity.class));
+            send(AlarmService.ACTION_STOP);
+        }));
         return root;
     }
 
@@ -91,63 +90,18 @@ public class AlarmActivity extends Activity {
         return b;
     }
 
-    private void dismiss() {
-        stopAll();
+    private void send(String action) {
+        Intent i = new Intent(this, AlarmService.class);
+        i.setAction(action);
+        i.putExtra(Reminders.EXTRA_TITLE, title);
+        i.putExtra(Reminders.EXTRA_TEXT, text);
+        startService(i);
         finish();
-    }
-
-    private void snooze() {
-        Reminders.arm(this, Reminders.SNOOZE_SLOT, System.currentTimeMillis() + 10 * 60 * 1000L, title, text, true);
-        dismiss();
-    }
-
-    private void openApp() {
-        startActivity(new Intent(this, MainActivity.class));
-        dismiss();
-    }
-
-    private void startSound() {
-        Uri uri = Reminders.tone(this);
-        if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-        try {
-            player = new MediaPlayer();
-            player.setAudioAttributes(new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build());
-            player.setDataSource(this, uri);
-            player.setLooping(true);
-            player.prepare();
-            player.start();
-        } catch (Exception e) {
-            android.util.Log.e("MiDia", "No pude reproducir el tono", e);
-        }
-    }
-
-    private void startVibration() {
-        vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-        if (vibrator == null) return;
-        long[] pattern = {0, 800, 400};
-        if (Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0));
-        else vibrator.vibrate(pattern, 0);
-    }
-
-    private void stopAll() {
-        handler.removeCallbacks(timeout);
-        if (player != null) {
-            try {
-                player.stop();
-            } catch (IllegalStateException ignored) {
-            }
-            player.release();
-            player = null;
-        }
-        if (vibrator != null) vibrator.cancel();
     }
 
     @Override
     protected void onDestroy() {
-        stopAll();
+        handler.removeCallbacks(poll);
         super.onDestroy();
     }
 

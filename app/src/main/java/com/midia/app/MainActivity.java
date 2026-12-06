@@ -2,12 +2,14 @@ package com.midia.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -91,6 +93,18 @@ public class MainActivity extends Activity {
         public void testAlarm() {
             Reminders.arm(getApplicationContext(), Reminders.TEST_SLOT,
                     System.currentTimeMillis() + 5000L, "Prueba de alarma", "Así suena tu alarma", true);
+        }
+
+        @JavascriptInterface
+        public boolean needsBattery() {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            return pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName());
+        }
+
+        @JavascriptInterface
+        public void battery() {
+            runOnUiThread(() -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + getPackageName()))));
         }
 
         @JavascriptInterface

@@ -199,6 +199,7 @@ function vSettings(){
   return `<h1>Ajustes</h1>
   <h2>Alarmas</h2><div class="mut">Suenan aunque el teléfono esté en silencio, vibran y ocupan la pantalla hasta que elijas una opción.</div>
   <p class="row"><button data-act="tone">Tono: ${esc(tone)}</button><button data-act="test">Probar alarma (5 s)</button></p>
+  <p><button data-act="battery">Permitir en segundo plano</button></p>
   <h2>Copia de seguridad</h2><div class="mut">Tus datos viven solo en este teléfono.</div>
   <p class="row"><button data-act="export" class="pri">Exportar</button><button data-act="import">Importar</button></p>
   <h2>Permisos</h2><div class="mut">Si una alarma no suena, quita la optimización de batería para Mi Día.</div><p><button data-act="notif">Abrir permisos del sistema</button></p>`;
@@ -299,6 +300,7 @@ function act(a,el){
     if(!raw||!['items','routines','dates'].every(k=>Array.isArray(raw[k]))){toast('Ese texto no es una copia válida');return false}
     db=clean(raw);save();toast('Copia restaurada');
   });
+  else if(a==='battery'){if(window.Android)Android.battery();else toast('Disponible en la app Android')}
   else if(a==='tone'){if(window.Android)Android.pickTone();else toast('Disponible en la app Android')}
   else if(a==='test'){if(window.Android)Android.testAlarm();else toast('Disponible en la app Android')}
   else if(a==='notif'){if(window.Android)window.Android.askNotifications();else toast('Disponible en la app Android')}
@@ -341,4 +343,5 @@ setInterval(tick,60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();schedule()}});
 window.setTone=n=>{const b=document.querySelector('[data-act=tone]');if(b)b.textContent='Tono: '+n};
 render();schedule();
+if(window.Android&&Android.needsBattery&&Android.needsBattery())setTimeout(()=>toast('Para que suenen con la app cerrada','Permitir',()=>Android.battery()),800);
 if(day===today()){const l=$('.nowline');if(l&&l.offsetTop>400)scrollTo(0,Math.max(0,l.offsetTop-150))}

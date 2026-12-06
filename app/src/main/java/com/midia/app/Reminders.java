@@ -21,6 +21,7 @@ import org.json.JSONObject;
 final class Reminders {
     static final String EXTRA_TITLE = "title";
     static final String EXTRA_TEXT = "text";
+    static final String EXTRA_ALARM = "alarm";
     static final int TEST_SLOT = 998;
     static final int SNOOZE_SLOT = 999;
     private static final String PREFS = "reminders";
@@ -48,20 +49,15 @@ final class Reminders {
 
     static void arm(Context c, int slot, long when, String title, String text, boolean alarm) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        Intent n = new Intent(c, AlarmReceiver.class);
+        n.putExtra(EXTRA_TITLE, title);
+        n.putExtra(EXTRA_TEXT, text);
+        n.putExtra(EXTRA_ALARM, alarm);
+        PendingIntent pi = PendingIntent.getBroadcast(c, slot, n, flags());
         if (alarm) {
-            Intent screen = new Intent(c, AlarmActivity.class);
-            screen.putExtra(EXTRA_TITLE, title);
-            screen.putExtra(EXTRA_TEXT, text);
-            PendingIntent ring = PendingIntent.getActivity(c, slot, screen, flags());
             PendingIntent open = PendingIntent.getActivity(c, 5, new Intent(c, MainActivity.class), flags());
-            am.setAlarmClock(new AlarmManager.AlarmClockInfo(when, open), ring);
-            return;
-        }
-        Intent note = new Intent(c, AlarmReceiver.class);
-        note.putExtra(EXTRA_TITLE, title);
-        note.putExtra(EXTRA_TEXT, text);
-        PendingIntent pi = PendingIntent.getBroadcast(c, slot, note, flags());
-        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
+            am.setAlarmClock(new AlarmManager.AlarmClockInfo(when, open), pi);
+        } else if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
             am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);
         } else {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);
