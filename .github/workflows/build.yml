@@ -1,0 +1,40 @@
+name: Compilar APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Llave de firma (desde los secretos del repositorio)
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > app/firma.keystore
+          else
+            echo "::warning::Falta el secreto KEYSTORE_B64; esta APK no se podrá actualizar encima de otra."
+            keytool -genkeypair -keystore app/firma.keystore -storepass android -keypass android \
+              -alias midia -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Mi Dia"
+          fi
+      - run: gradle assembleDebug --no-daemon
+        env:
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MiDia-apk
+          path: app/build/outputs/apk/debug/app-debug.apk

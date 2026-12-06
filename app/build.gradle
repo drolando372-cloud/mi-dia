@@ -1,0 +1,25 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.midia.app'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.midia.app'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    signingConfigs {
+        debug {
+            storeFile file('firma.keystore')
+            storePassword System.getenv('KEYSTORE_PASS') ?: 'android'
+            keyAlias 'midia'
+            keyPassword System.getenv('KEYSTORE_PASS') ?: 'android'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
