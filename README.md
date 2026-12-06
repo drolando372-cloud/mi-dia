@@ -23,3 +23,9 @@ desinstalar la app para instalar una nueva.
 ## Aún no incluido
 Clima, rutinas "después de X evento", arrastrar entre días en la vista semanal,
 gesto de deslizar para completar y sincronización en la nube.
+
+## Alarmas
+- Las alarmas (activas por defecto) suenan aunque el teléfono esté en silencio, vibran y ocupan toda la pantalla.
+- Cada alarma se puede apagar en su formulario con la casilla "Alarma".
+- Tono: **Ajustes > Tono**. "Probar alarma" la dispara en 5 segundos.
+- Si no suena: en Ajustes del teléfono, desactiva la optimización de batería para Mi Día y permite alarmas exactas.

@@ -25,11 +25,11 @@ const base=x=>({id:typeof x.id==='string'&&/^[a-z0-9]+$/.test(x.id)?x.id:uid(),t
 /* Toda entrada (guardada o importada) pasa por aquí */
 function clean(raw){
   raw=obj(raw);
-  const block=x=>({...base(x),start:isTime(x.start)?x.start:'09:00',dur:num(x.dur,30,5,1440),color:COLORS.includes(x.color)?x.color:'azul',remind:num(x.remind,-1,-1,1440)});
+  const block=x=>({...base(x),start:isTime(x.start)?x.start:'09:00',dur:num(x.dur,30,5,1440),color:COLORS.includes(x.color)?x.color:'azul',remind:num(x.remind,-1,-1,1440),alarm:x.alarm!==false});
   return {
     items:list(raw.items).map(x=>({...block(x),type:x.type==='event'?'event':'task',date:isDate(x.date)?x.date:'',place:String(x.place||'').slice(0,120),done:!!x.done})),
     routines:list(raw.routines).map(x=>({...block(x),mode:x.mode==='interval'?'interval':'week',days:Array.isArray(x.days)?x.days.map(Number).filter(n=>n>=0&&n<7):[1,2,3,4,5],every:num(x.every,2,1,365),from:isDate(x.from)?x.from:today(),done:obj(x.done),skip:obj(x.skip),moved:obj(x.moved)})),
-    dates:list(raw.dates).map(x=>({...base(x),month:num(x.month,1,1,12),day:num(x.day,1,1,31),year:num(x.year,0,0,2200),lead:num(x.lead,7,0,60),kind:['cumple','aniversario','evento'].includes(x.kind)?x.kind:'cumple'}))
+    dates:list(raw.dates).map(x=>({...base(x),month:num(x.month,1,1,12),day:num(x.day,1,1,31),year:num(x.year,0,0,2200),lead:num(x.lead,7,0,60),kind:['cumple','aniversario','evento'].includes(x.kind)?x.kind:'cumple',alarm:x.alarm!==false}))
   };
 }
 let db;
@@ -41,8 +41,8 @@ function occursOn(r,date){
   return r.mode==='week'?r.days.includes(parse(date).getDay()):diff(r.from,date)%r.every===0;
 }
 function blocksOn(date){
-  const a=db.items.filter(i=>i.date===date).map(i=>({id:i.id,kind:i.type,title:i.title,s:mins(i.start),dur:i.dur,color:i.color,done:i.done,place:i.place,remind:i.remind}));
-  const b=db.routines.filter(r=>occursOn(r,date)).map(r=>{const m=r.moved[date]||{};return{id:r.id,kind:'routine',title:r.title,s:mins(isTime(m.start)?m.start:r.start),dur:num(m.dur,r.dur,5,1440),color:r.color,done:!!r.done[date],place:'',remind:r.remind}});
+  const a=db.items.filter(i=>i.date===date).map(i=>({id:i.id,kind:i.type,title:i.title,s:mins(i.start),dur:i.dur,color:i.color,done:i.done,place:i.place,remind:i.remind,alarm:i.alarm}));
+  const b=db.routines.filter(r=>occursOn(r,date)).map(r=>{const m=r.moved[date]||{};return{id:r.id,kind:'routine',title:r.title,s:mins(isTime(m.start)?m.start:r.start),dur:num(m.dur,r.dur,5,1440),color:r.color,done:!!r.done[date],place:'',remind:r.remind,alarm:r.alarm}});
   return a.concat(b).sort((x,y)=>x.s-y.s||x.dur-y.dur);
 }
 function setTime(b,date,start,dur){
@@ -85,16 +85,16 @@ function nextDate(d,from=today()){
 function reminders(){
   const out=[],now=Date.now(),t=today();
   const at=(date,min)=>{const d=parse(date);d.setHours(0,min,0,0);return d.getTime()};
-  const push=(when,title,text)=>{if(when>now)out.push({when,title,text})};
+  const push=(when,title,text,alarm)=>{if(when>now)out.push({when,title,text,alarm:!!alarm})};
   for(let i=0;i<=30;i++){
     const date=addDays(t,i);
     for(const b of blocksOn(date))if(!b.done&&b.remind>=0)
-      push(at(date,b.s-b.remind),b.title,(b.remind?`En ${b.remind} min`:'Es ahora')+` · ${hhmm(b.s)}`+(b.place?` · ${b.place}`:''));
+      push(at(date,b.s-b.remind),b.title,(b.remind?`En ${b.remind} min`:'Es ahora')+` · ${hhmm(b.s)}`+(b.place?` · ${b.place}`:''),b.alarm);
   }
   for(const d of db.dates){
     const n=nextDate(d);
-    push(at(n,9*60),d.title,'Es hoy');
-    if(d.lead)push(at(addDays(n,-d.lead),9*60),d.title,`Faltan ${d.lead} días. `+(d.kind==='evento'?'Prepárate.':'¿Ya tienes el regalo?'));
+    push(at(n,9*60),d.title,'Hoy es el día',d.alarm);
+    if(d.lead)push(at(addDays(n,-d.lead),9*60),d.title,`Faltan ${d.lead} días. `+(d.kind==='evento'?'Prepárate.':'¿Ya tienes el regalo?'),false);
   }
   return out.sort((a,b)=>a.when-b.when).slice(0,300);
 }
@@ -113,12 +113,15 @@ function render(){
 function vToday(){
   const bl=blocksOn(day), nr=bl.filter(b=>b.kind==='routine').length, h=new Date().getHours();
   const hello=h<12?'Buenos días':h<19?'Buenas tardes':'Buenas noches';
+  const done=bl.filter(b=>b.done).length, left=bl.length-done, isToday=day===today();
   const inbox=db.items.filter(i=>!i.date&&!i.done);
   const soon=db.dates.map(d=>[d,diff(today(),nextDate(d))]).filter(([d,n])=>n>=0&&n<=d.lead);
-  let out=`<div class="row"><button data-day="-1" aria-label="Día anterior">‹</button><div class="grow"><h1>${esc(cap(fmt(day,{weekday:'long',day:'numeric',month:'long'})))}</h1></div><button data-day="1" aria-label="Día siguiente">›</button></div>
-  <div class="mut">${day===today()?hello+'. Hoy tienes':'Este día tiene'} ${bl.length-nr} bloque(s) y ${nr} rutina(s).</div>
-  <div class="row" style="margin-top:10px"><button data-new="task" class="pri">+ Bloque</button><button data-act="clock">${clock?'Vista lineal':'Vista reloj'}</button>${day!==today()?'<button data-act="today">Ir a hoy</button>':''}</div>`;
-  out+=soon.map(([d,n])=>`<div class="card c-rosa" style="margin-top:10px">♥ <b>${esc(d.title)}</b> · ${n?`en ${n} día(s)`:'hoy'}</div>`).join('');
+  let out=`<section class="hero">
+    <div class="row"><button data-day="-1" aria-label="Día anterior">‹</button><div class="grow center"><div class="kick">${isToday?hello:'Otro día'}</div><h1>${esc(cap(fmt(day,{weekday:'long',day:'numeric',month:'long'})))}</h1></div><button data-day="1" aria-label="Día siguiente">›</button></div>
+    <div class="stats"><div><b>${left}</b><span>por hacer</span></div><div><b>${nr}</b><span>rutinas</span></div><div><b>${done}</b><span>listos</span></div></div>
+    <div class="row chips"><button class="pri" data-new="task">+ Bloque</button><button data-act="clock">${clock?'Vista lineal':'Vista reloj'}</button>${isToday?'':'<button data-act="today">Volver a hoy</button>'}</div>
+  </section>`;
+  out+=soon.map(([d,n])=>`<div class="card c-rosa row"><span class="ico">♥</span><div class="grow"><b>${esc(d.title)}</b><div class="mut">${n?`Faltan ${n} día(s)`:'¡Es hoy!'}</div></div></div>`).join('');
   if(inbox.length)out+=`<h2>Bandeja de entrada (${inbox.length})</h2>`+inbox.map(i=>`<div class="card row"><button class="chk" data-done="${i.id}" data-kind="task" aria-label="Completar"></button><div class="grow">${esc(i.title)}</div><button data-edit="${i.id}" data-kind="task">Agendar</button></div>`).join('');
   return out+(clock?vClock(bl):vTimeline(bl));
 }
@@ -168,12 +171,12 @@ function vCal(){
   const[y,m]=month.split('-').map(Number), offset=(new Date(y,m-1,1).getDay()+6)%7, n=new Date(y,m,0).getDate();
   let out=`<div class="row"><button data-month="-1" aria-label="Mes anterior">‹</button><div class="grow"><h1>${esc(cap(fmt(month+'-01',{month:'long',year:'numeric'})))}</h1></div><button data-month="1" aria-label="Mes siguiente">›</button></div><div class="month">`;
   out+=['L','M','X','J','V','S','D'].map(d=>`<div class="mut">${d}</div>`).join('')+'<div></div>'.repeat(offset);
-  for(let d=1;d<=n;d++){const date=`${month}-${pad(d)}`,c=db.items.filter(i=>i.date===date).length;
+  for(let d=1;d<=n;d++){const date=`${month}-${pad(d)}`,c=db.items.filter(i=>i.date===date).length+db.dates.filter(x=>nextDate(x,date)===date).length;
     out+=`<button data-pick="${date}" class="${date===today()?'today':''} ${date===day?'sel':''}">${d}<div class="dots">${'·'.repeat(Math.min(c,3))}</div></button>`}
   out+='</div><h2>Semana del día seleccionado</h2>';
   const monday=addDays(day,-((parse(day).getDay()+6)%7));
   for(let i=0;i<7;i++){const date=addDays(monday,i),bl=blocksOn(date);
-    out+=`<div class="card" data-open="${date}"><b>${esc(cap(fmt(date,{weekday:'long',day:'numeric'})))}</b><div class="row" style="margin-top:4px">${bl.map(b=>`<span class="card c-${b.color}" style="margin:0;padding:2px 8px;font-size:12px">${hhmm(b.s)} ${esc(b.title)}</span>`).join('')||'<span class="mut">Libre</span>'}</div></div>`}
+    out+=`<div class="card" data-open="${date}"><b>${esc(cap(fmt(date,{weekday:'long',day:'numeric'})))}</b><div class="row" style="margin-top:6px">${db.dates.filter(x=>nextDate(x,date)===date).map(x=>`<span class="card c-rosa" style="margin:0;padding:3px 9px;font-size:12px">♥ ${esc(x.title)}</span>`).join('')}${bl.map(b=>`<span class="card c-${b.color}" style="margin:0;padding:2px 8px;font-size:12px">${hhmm(b.s)} ${esc(b.title)}</span>`).join('')||'<span class="mut">Libre</span>'}</div></div>`}
   return out;
 }
 function streak(r){
@@ -192,9 +195,13 @@ function vDates(){
     return`<div class="card row" data-edit="${d.id}" data-kind="date"><div class="grow"><b>${esc(d.title)}</b><div class="mut">${esc(d.kind)} · ${esc(fmt(n,{day:'numeric',month:'long'}))}${age>0?` · ${age} años`:''}</div></div><b>${left<0?'Pasó':left?left+' días':'¡Hoy!'}</b></div>`}).join('')||'<div class="card mut">Guarda cumpleaños y aniversarios. Te avisamos con días de anticipación.</div>');
 }
 function vSettings(){
-  return `<h1>Ajustes</h1><h2>Copia de seguridad</h2><div class="mut">Tus datos viven solo en este teléfono. Guarda una copia antes de desinstalar o actualizar.</div>
+  const tone=window.Android?Android.toneName():'solo en la app Android';
+  return `<h1>Ajustes</h1>
+  <h2>Alarmas</h2><div class="mut">Suenan aunque el teléfono esté en silencio, vibran y ocupan la pantalla hasta que elijas una opción.</div>
+  <p class="row"><button data-act="tone">Tono: ${esc(tone)}</button><button data-act="test">Probar alarma (5 s)</button></p>
+  <h2>Copia de seguridad</h2><div class="mut">Tus datos viven solo en este teléfono.</div>
   <p class="row"><button data-act="export" class="pri">Exportar</button><button data-act="import">Importar</button></p>
-  <h2>Notificaciones</h2><div class="mut">Se programan los próximos 30 días cada vez que abres la app o cambias algo.</div><p><button data-act="notif">Revisar permiso</button></p>`;
+  <h2>Permisos</h2><div class="mut">Si una alarma no suena, quita la optimización de batería para Mi Día.</div><p><button data-act="notif">Abrir permisos del sistema</button></p>`;
 }
 
 /* ---------- formularios ---------- */
@@ -229,8 +236,10 @@ function edit(kind,id){
     else h+=field('Lugar (opcional)',inp('place','text',x.place));
     h+=field('Color',sel('color',[['azul','Azul · trabajo'],['verde','Verde · salud'],['naranja','Naranja · personal'],['lila','Lila · estudio'],['rosa','Rosa · social']],x.color))+field('Aviso',sel('remind',REMIND,x.remind));
   }
+  h+=`<label class="check"><input type="checkbox" name="alarm" value="1" ${x.alarm!==false?'checked':''}> Alarma: suena fuerte y ocupa la pantalla</label>`;
   openSheet(h+buttons(!!old),f=>{
     const v=Object.fromEntries(f);
+    v.alarm=f.has('alarm');
     if(kind==='date'){const d=parse(v.when);Object.assign(v,{month:d.getMonth()+1,day:d.getDate(),year:d.getFullYear()})}
     if(kind==='routine'){v.days=f.getAll('days').map(Number);if(v.mode==='week'&&!v.days.length){toast('Elige al menos un día');return false}}
     const merged={...(old||{id:uid()}),...v};
@@ -290,6 +299,8 @@ function act(a,el){
     if(!raw||!['items','routines','dates'].every(k=>Array.isArray(raw[k]))){toast('Ese texto no es una copia válida');return false}
     db=clean(raw);save();toast('Copia restaurada');
   });
+  else if(a==='tone'){if(window.Android)Android.pickTone();else toast('Disponible en la app Android')}
+  else if(a==='test'){if(window.Android)Android.testAlarm();else toast('Disponible en la app Android')}
   else if(a==='notif'){if(window.Android)window.Android.askNotifications();else toast('Disponible en la app Android')}
 }
 let dragging=false;
@@ -328,5 +339,6 @@ function tick(){
 }
 setInterval(tick,60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();schedule()}});
+window.setTone=n=>{const b=document.querySelector('[data-act=tone]');if(b)b.textContent='Tono: '+n};
 render();schedule();
 if(day===today()){const l=$('.nowline');if(l&&l.offsetTop>400)scrollTo(0,Math.max(0,l.offsetTop-150))}

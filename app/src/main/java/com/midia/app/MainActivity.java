@@ -4,6 +4,8 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.media.RingtoneManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -13,6 +15,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 public class MainActivity extends Activity {
+    private static final int REQ_TONE = 42;
     private WebView web;
 
     @Override
@@ -39,6 +42,25 @@ public class MainActivity extends Activity {
         });
     }
 
+    void pickTone() {
+        Intent i = new Intent(RingtoneManager.ACTION_RINGTONE_PICKER);
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM);
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true);
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false);
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Reminders.tone(this));
+        startActivityForResult(i, REQ_TONE);
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_TONE || res != RESULT_OK || data == null) return;
+        Uri picked = data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI);
+        Reminders.saveTone(this, picked);
+        web.evaluateJavascript("window.setTone && setTone("
+                + org.json.JSONObject.quote(Reminders.toneName(this)) + ")", null);
+    }
+
     private class Bridge {
         @JavascriptInterface
         public void schedule(String json) {
@@ -58,6 +80,22 @@ public class MainActivity extends Activity {
             Intent open = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
             open.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
             startActivity(open);
+        }
+
+        @JavascriptInterface
+        public void pickTone() {
+            runOnUiThread(() -> MainActivity.this.pickTone());
+        }
+
+        @JavascriptInterface
+        public void testAlarm() {
+            Reminders.arm(getApplicationContext(), Reminders.TEST_SLOT,
+                    System.currentTimeMillis() + 5000L, "Prueba de alarma", "Así suena tu alarma", true);
+        }
+
+        @JavascriptInterface
+        public String toneName() {
+            return Reminders.toneName(MainActivity.this);
         }
     }
 }

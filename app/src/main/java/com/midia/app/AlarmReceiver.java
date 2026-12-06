@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 
+/** Avisos normales (sin alarma). Las alarmas no pasan por aquí: abren AlarmActivity directamente. */
 public class AlarmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent intent) {
@@ -17,8 +18,8 @@ public class AlarmReceiver extends BroadcastReceiver {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(c, "avisos")
                 .setSmallIcon(R.drawable.ic_stat)
-                .setContentTitle(intent.getStringExtra("title"))
-                .setContentText(intent.getStringExtra("text"))
+                .setContentTitle(intent.getStringExtra(Reminders.EXTRA_TITLE))
+                .setContentText(intent.getStringExtra(Reminders.EXTRA_TEXT))
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build();
