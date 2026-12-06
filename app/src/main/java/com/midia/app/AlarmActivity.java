@@ -113,7 +113,7 @@ public class AlarmActivity extends Activity {
             player = new MediaPlayer();
             player.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SOUND)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build());
             player.setDataSource(this, uri);
             player.setLooping(true);
